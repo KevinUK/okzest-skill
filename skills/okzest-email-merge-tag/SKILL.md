@@ -20,7 +20,7 @@ For a single image or a quick one-off URL, use the `okzest-images` skill instead
 ## The workflow
 
 1. Ask which platform: Klaviyo, Mailchimp, HubSpot or Brevo. Ask which recipient fields the image should show, and the platform's own name for each one (for example Mailchimp `FNAME`).
-2. Call `list_designs` and reuse a suitable design. If none fits, call `create_design`. Call `list_projects` first if the account has several projects. Every layer to be filled per recipient needs a `layer_id` and bracketed text such as `Hi [first_name]!`.
+2. Call `list_designs` and reuse a suitable design. If none fits, call `create_design`. Call `list_projects` first if the account has several projects. Every layer to be filled per recipient needs a `layer_id` and bracketed text such as `Hi [first_name],`.
 3. Call `get_design_fields` and list the `layer_id` values the design accepts. Each one becomes a URL parameter. Stop if a field the user wants has no layer, and offer to add it with `create_design`.
 4. Ask for fallback text for every field that can be empty (see below).
 5. Build the URL from the design's render URL (`list_designs` returns it, and so does `generate_image_url`), appending one `&layer_id=<merge tag>` per field. Use the tag syntax in the next section.
