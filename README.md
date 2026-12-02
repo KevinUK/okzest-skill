@@ -11,6 +11,7 @@ OKZest is a template tool, not an AI image generator. It places the text and ima
 - "Make a welcome email header for Jane with her photo."
 - "Make a quote card for this line in our brand colours."
 - "Make versions of that header for Jane, Raj and Mei."
+- "Check these five recipients before I send - will any names overflow or come out blank?"
 
 ## Install
 
