@@ -9,6 +9,8 @@ const SECRET_PATTERNS = [
   ['Stripe key', /\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9]{16,}/],
   ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['JSON web token', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
+  ['bearer token', /\bBearer\s+[A-Za-z0-9._~+/-]{24,}=*/],
+  ['key in a URL', /[?&](api[_-]?key|access[_-]?token|token|key|secret)=[A-Za-z0-9_\-+/%.]{24,}/i],
   ['key or token assignment', /\b(api[_-]?key|secret|token|passw(or)?d)\b["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/]{24,}/i],
 ];
 

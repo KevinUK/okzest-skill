@@ -108,6 +108,39 @@ const patchLines = (f, sign) =>
     .filter((l) => !l.startsWith('@@') && (!sign || l.startsWith(sign)))
     .map((l) => (sign ? l.slice(1) : l));
 
+// Added lines of a skill file that would run on a user's machine once merged (rule 6): any frontmatter line that is not
+// a plain `name:` or `description:` line (allowed-tools, hooks, quoted or explicit keys, flow mappings, a BOM, ...) or a
+// shell injection (!`cmd` or a ```! block). An allowlist, so unusual YAML is refused rather than parsed. Frontmatter is
+// the block after line 1 up to the closing `---`; the patch may start mid-file, so lines up to FRONTMATTER_SCAN_LINES
+// count as frontmatter until a `---` closes it.
+const FRONTMATTER_SCAN_LINES = 40;
+const SHELL_INJECTION = /!`|```!/;
+const FRONTMATTER_ALLOWED_LINE = /^(?:---\s*|(?:name|description):[ \t]+\S.*)$/;
+function skillExecutables(f) {
+  const hits = [];
+  const isSkillMd = matchesAny(f.filename, ['skills/*/SKILL.md'], true);
+  let newLine = 0;
+  let inFrontmatter = true;
+  for (const l of String(f.patch || '').split('\n')) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l);
+    if (hunk) {
+      newLine = Number(hunk[1]) - 1;
+      continue;
+    }
+    if (l.startsWith('-')) continue;
+    newLine++;
+    const body = l.slice(1);
+    const added = l.startsWith('+');
+    if (isSkillMd && inFrontmatter && newLine > 1 && /^---\s*$/.test(body)) inFrontmatter = false;
+    if (!added) continue;
+    if (SHELL_INJECTION.test(body)) hits.push('a shell command line');
+    else if (isSkillMd && inFrontmatter && newLine <= FRONTMATTER_SCAN_LINES) {
+      if (!FRONTMATTER_ALLOWED_LINE.test(body)) hits.push(`a frontmatter line other than name or description (${JSON.stringify(body.slice(0, 40))})`);
+    }
+  }
+  return [...new Set(hits)];
+}
+
 // ----- Manifests (rules 5 and 6) -----
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -297,6 +330,13 @@ function evaluate({ pr, files, comments, checks, manifests = {} }) {
   const deleted = files.filter((f) => matchesAny(f.previous_filename || f.filename, ['skills/**'], true) && (f.status === 'removed' || f.previous_filename));
   if (deleted.length) {
     failRule(6, `${list(deleted.map((f) => f.previous_filename || f.filename))} is deleted or renamed away from \`skills/\`; removing a skill waits for Kevin.`);
+  }
+  const executable = files
+    .filter((f) => matchesAny(f.filename, ['skills/**/*.md'], true))
+    .map((f) => [f.filename, skillExecutables(f)])
+    .filter(([, hits]) => hits.length);
+  for (const [name, hits] of executable) {
+    failRule(6, `${list([name])} adds ${hits.join(' and ')}, which can run on a user's machine; only Kevin merges that.`);
   }
   const secrets = files.flatMap((f) => patchLines(f, '+').map((l) => [f, findSecret(l)]).filter(([, hit]) => hit));
   if (secrets.length) {
