@@ -12,6 +12,7 @@ OKZest is a template tool, not an AI image generator. It places the text and ima
 - "Make a quote card for this line in our brand colours."
 - "Make versions of that header for Jane, Raj and Mei."
 - "Give me a merge-tag image URL for my Klaviyo flow, with a fallback when there is no first name." (also Mailchimp, HubSpot and Brevo)
+- "Check these five recipients before I send - will any names overflow or come out blank?"
 
 ## Install
 

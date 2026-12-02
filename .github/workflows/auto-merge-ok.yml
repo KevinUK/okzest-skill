@@ -1,0 +1,167 @@
+# Merges a PR to main when it meets the auto-merge policy for this repo (OKZ-1962; policy: `auto-merge-policy` on OKZ-1961).
+# Claude Code users install the plugin from `main`, so a merge here is a release: there is no approval step after it.
+# The rules live in .github/scripts/auto-merge-eval.js. Needs the PR labelled `auto-merge-ok`; PRs without it exit at once and stay silent.
+# To undo: delete this file on main, or disable the workflow in the Actions tab. Removing the label from an open PR stops it merging.
+name: auto-merge-ok
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, ready_for_review, edited]
+  issue_comment:
+    types: [created]
+  # `validate` is a GitHub Actions workflow, and a check run made by Actions does not start other workflows, so listen for the workflow itself.
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+      dry_run:
+        description: Report only, never merge or change labels
+        type: boolean
+        default: true
+
+# One run at a time per PR so two events for it cannot both merge or both comment.
+# (A queued run can be replaced by a newer one; the checks below always read the live state,
+# and the sign-off lines name the head sha, so a dropped run loses nothing.)
+concurrency:
+  group: auto-merge-ok-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write       # merge
+  pull-requests: write  # merge, comment
+  issues: write         # labels
+  checks: read
+  statuses: read
+
+jobs:
+  auto-merge-ok:
+    name: auto-merge-ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Runs from the default branch. The PR's own code is never checked out or executed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          PR_INPUT: ${{ inputs.pr }}
+        with:
+          script: |
+            const rules = require('./.github/scripts/auto-merge-eval.js');
+            const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            const say = (m) => core.info(m);
+
+            // Which PR is this event about?
+            let number;
+            const e = context.payload;
+            switch (context.eventName) {
+              case 'pull_request_target': number = e.pull_request.number; break;
+              case 'issue_comment': number = e.issue.pull_request ? e.issue.number : undefined; break;
+              case 'workflow_run': number = (e.workflow_run.pull_requests[0] || {}).number; break;
+              case 'workflow_dispatch': number = Number(process.env.PR_INPUT); break;
+            }
+            if (!number) { say('No pull request for this event.'); return; }
+
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (pr.state !== 'open') { say(`#${number} is ${pr.state}.`); return; }
+
+            const names = () => pr.labels.map((l) => l.name);
+            const removeLabel = async (name) => {
+              if (!names().includes(name)) return;
+              say(`${dryRun ? '[dry run] would remove' : 'Removing'} label ${name} from #${number}`);
+              if (dryRun) return;
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name });
+              pr.labels = pr.labels.filter((l) => l.name !== name);
+            };
+
+            if (!names().includes(rules.LABEL_AUTO_MERGE)) { say(`#${number} has no ${rules.LABEL_AUTO_MERGE} label.`); return; }
+            if (pr.base.ref !== context.payload.repository.default_branch) { say('Not targeting the default branch.'); return; }
+            if (pr.head.repo.full_name !== `${owner}/${repo}`) { say('Fork PRs are never auto-merged.'); return; }
+
+            const sha = pr.head.sha;
+            const [files, comments, checkRuns, statuses, headCommit, compare] = await Promise.all([
+              github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 }),
+              github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 }),
+              github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 }),
+              github.paginate(github.rest.repos.listCommitStatusesForRef, { owner, repo, ref: sha, per_page: 100 }),
+              github.rest.repos.getCommit({ owner, repo, ref: sha }),
+              github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${context.payload.repository.default_branch}...${sha}`, per_page: 1 }),
+            ]);
+
+            // listFiles reads the live PR head. If a push landed while we were fetching, the files may
+            // belong to a newer commit than `sha`, so stop; that push starts its own run.
+            const { data: again } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (again.head.sha !== sha) { say(`Head moved from ${sha} to ${again.head.sha} mid-run; leaving it to the next run.`); return; }
+
+            // Plugin manifests are compared as JSON, before (at the merge base) and after, so a version bump is told from any other edit.
+            // Data only: the text is parsed, never run.
+            const mergeBase = compare.data.merge_base_commit.sha;
+            const textAt = async (path, ref) => {
+              try {
+                const { data } = await github.rest.repos.getContent({ owner, repo, path, ref });
+                return Buffer.from(data.content, data.encoding).toString('utf8');
+              } catch (err) {
+                if (err.status === 404) return null;
+                throw err;
+              }
+            };
+            const manifests = {};
+            for (const f of files.filter((x) => rules.MANIFEST_GLOBS.includes(x.filename))) {
+              manifests[f.filename] = { base: await textAt(f.filename, mergeBase), head: await textAt(f.filename, sha) };
+            }
+
+            // listCommitStatusesForRef returns history, newest first: keep the latest per context.
+            const latest = new Map();
+            for (const s of statuses) if (!latest.has(s.context)) latest.set(s.context, s);
+            const checks = rules.normaliseChecks(checkRuns, [...latest.values()], 'auto-merge-ok');
+
+            const result = rules.evaluate({
+              pr: {
+                head_sha: sha,
+                head_committed_at: headCommit.data.commit.committer.date,
+                draft: pr.draft,
+                body: pr.body,
+                mergeable: pr.mergeable,
+                mergeable_state: pr.mergeable_state,
+                labels: names(),
+              },
+              files,
+              comments: comments.map((c) => ({ user: c.user && c.user.login, body: c.body, created_at: c.created_at })),
+              checks,
+              manifests,
+            });
+            say(JSON.stringify(result, null, 2));
+            say('Checks seen: ' + checks.map((c) => `${c.name} (${c.source}, ${c.state})`).join('; '));
+
+            if (result.fail.length) {
+              const body = [
+                `Not eligible for \`${rules.LABEL_AUTO_MERGE}\`, so I have removed the label. Kevin merges this one.`,
+                '',
+                ...result.fail.map((m) => `- ${m}`),
+                '',
+                `Head checked: \`${sha}\`. Fix it and re-add the label, or leave it for Kevin.`,
+              ].join('\n');
+              if (dryRun) { say(`[dry run] would comment:\n${body}`); return; }
+              await removeLabel(rules.LABEL_AUTO_MERGE);
+              await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+              return;
+            }
+            if (result.wait.length) { say(`Waiting:\n${result.wait.join('\n')}`); return; }
+
+            if (dryRun) { say(`[dry run] #${number} is eligible at ${sha}; would merge (merge commit).`); return; }
+            // `sha` makes GitHub refuse the merge if a commit landed after we checked.
+            await github.rest.pulls.merge({ owner, repo, pull_number: number, merge_method: 'merge', sha });
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: number,
+              body: `Merged by the \`auto-merge-ok\` workflow at \`${sha}\`. Claude Code users install from \`main\`, so this is live for them now. The ChatGPT plugin only changes when Kevin resubmits it to OpenAI.`,
+            });

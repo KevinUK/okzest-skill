@@ -1,0 +1,32 @@
+# The `validate` check for the auto-merge policy (rule 7, OKZ-1962). Read-only: no secrets, no write token.
+# validate.js checks the manifests, the skill frontmatter, the plugin versions and that no secret is committed.
+# The second job runs the unit tests of the scripts the auto-merge workflow relies on.
+name: validate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/validate.js
+
+  scripts-test:
+    name: scripts-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: node --test '.github/scripts/*.test.js'
