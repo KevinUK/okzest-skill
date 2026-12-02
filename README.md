@@ -2,7 +2,7 @@
 
 Design one template, then get a personalised image URL for each recipient, straight from Claude.
 
-This plugin adds the OKZest skill and connects Claude to the OKZest tools. Ask for an email header with a first name, a social quote card, or one image per person on a mailing list, and Claude builds the template and gives you the image URLs.
+This plugin adds the OKZest skills and connects Claude to the OKZest tools. Ask for an email header with a first name, a social quote card, or one image per person on a mailing list, and Claude builds the template and gives you the image URLs.
 
 OKZest is a template tool, not an AI image generator. It places the text and images you give it onto a canvas. It does not make pictures from a description, so use it for the images you need in many versions, not for artwork.
 
@@ -11,6 +11,7 @@ OKZest is a template tool, not an AI image generator. It places the text and ima
 - "Make a welcome email header for Jane with her photo."
 - "Make a quote card for this line in our brand colours."
 - "Make versions of that header for Jane, Raj and Mei."
+- "Give me a merge-tag image URL for my Klaviyo flow, with a fallback when there is no first name." (also Mailchimp, HubSpot and Brevo)
 
 ## Install
 
