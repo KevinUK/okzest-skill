@@ -108,14 +108,14 @@ const patchLines = (f, sign) =>
     .filter((l) => !l.startsWith('@@') && (!sign || l.startsWith(sign)))
     .map((l) => (sign ? l.slice(1) : l));
 
-// Added lines of a skill file that would run on a user's machine once merged (rule 6): a frontmatter key other than
-// `name` and `description` (allowed-tools, hooks, ...) or a shell injection (!`cmd` or a ```! block). Frontmatter is the
-// block after line 1 up to the closing `---`; the patch may start mid-file, so lines up to FRONTMATTER_SCAN_LINES count
-// as frontmatter until a `---` closes it.
-const FRONTMATTER_KEYS = ['name', 'description'];
+// Added lines of a skill file that would run on a user's machine once merged (rule 6): any frontmatter line that is not
+// a plain `name:` or `description:` line (allowed-tools, hooks, quoted or explicit keys, flow mappings, a BOM, ...) or a
+// shell injection (!`cmd` or a ```! block). An allowlist, so unusual YAML is refused rather than parsed. Frontmatter is
+// the block after line 1 up to the closing `---`; the patch may start mid-file, so lines up to FRONTMATTER_SCAN_LINES
+// count as frontmatter until a `---` closes it.
 const FRONTMATTER_SCAN_LINES = 40;
 const SHELL_INJECTION = /!`|```!/;
-const FRONTMATTER_KEY_LINE = /^([A-Za-z_][\w-]*)\s*:/;
+const FRONTMATTER_ALLOWED_LINE = /^(?:---\s*|(?:name|description):[ \t]+\S.*)$/;
 function skillExecutables(f) {
   const hits = [];
   const isSkillMd = matchesAny(f.filename, ['skills/*/SKILL.md'], true);
@@ -135,8 +135,7 @@ function skillExecutables(f) {
     if (!added) continue;
     if (SHELL_INJECTION.test(body)) hits.push('a shell command line');
     else if (isSkillMd && inFrontmatter && newLine <= FRONTMATTER_SCAN_LINES) {
-      const key = FRONTMATTER_KEY_LINE.exec(body);
-      if (key && !FRONTMATTER_KEYS.includes(key[1].toLowerCase())) hits.push(`the frontmatter key \`${key[1]}\``);
+      if (!FRONTMATTER_ALLOWED_LINE.test(body)) hits.push(`a frontmatter line other than name or description (${JSON.stringify(body.slice(0, 40))})`);
     }
   }
   return [...new Set(hits)];

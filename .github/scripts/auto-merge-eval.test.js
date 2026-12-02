@@ -8,7 +8,7 @@ const COMMITTED = '2026-12-02T19:38:16Z';
 const AFTER = '2026-12-02T20:00:00Z';
 const BEFORE = '2026-12-02T19:00:00Z';
 
-const file = (filename, extra = {}) => ({ filename, status: 'modified', additions: 5, deletions: 1, patch: '@@ -1,2 +1,6 @@\n context\n+added line\n', ...extra });
+const file = (filename, extra = {}) => ({ filename, status: 'modified', additions: 5, deletions: 1, patch: '@@ -60,2 +60,6 @@\n context\n+added line\n', ...extra });
 const comment = (user, body, created_at = AFTER) => ({ user, body, created_at });
 const rikerOk = (sha = SHA, risk = 'low', user = 'KevinUK', at = AFTER) => comment(user, `Riker-approved: ${sha}\nMerge-risk: ${risk}`, at);
 const jakeOk = (sha = SHA, user = 'KevinUK', at = AFTER) => comment(user, `Copy-approved: ${sha}`, at);
@@ -362,9 +362,27 @@ test('rule 6: a skill that adds a frontmatter key other than name or description
   for (const line of ['allowed-tools: Bash(*)', 'hooks:', 'model: opus', 'disable-model-invocation: false']) {
     const r = run({ files: [file('skills/okzest-images/SKILL.md', { patch: skillPatch(line) })] });
     assert.equal(r.rules[6], 'fail', line);
-    assert.match(r.fail.join(), /frontmatter key/);
+    assert.match(r.fail.join(), /frontmatter line/);
   }
   assert.equal(run({ files: [file('skills/okzest-images/SKILL.md', { patch: skillPatch('description: a better one') })] }).rules[6], 'pass');
+});
+
+test('rule 6: YAML that sets a key without a plain `name:` or `description:` line is refused', () => {
+  const bypasses = {
+    'a quoted key': ['---', 'name: x', '"allowed-tools": Bash(*)', '---'],
+    'an explicit key': ['---', 'name: x', '? allowed-tools', ': Bash(*)', '---'],
+    'an indented top-level mapping': ['---', '  name: x', '  allowed-tools: Bash(*)', '---'],
+    'a flow mapping': ['---', '{name: x, allowed-tools: Bash(*)}', '---'],
+    'a leading BOM': ['\uFEFF---', 'name: x', 'allowed-tools: Bash(*)', '---'],
+  };
+  for (const [what, lines] of Object.entries(bypasses)) {
+    const patch = `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}\n`;
+    const r = run({ files: [file('skills/okzest-images/SKILL.md', { status: 'added', patch })] });
+    assert.equal(r.rules[6], 'fail', what);
+  }
+  const ok = ['---', 'name: x', 'description: y', '---', '# Title'];
+  const patch = `@@ -0,0 +1,${ok.length} @@\n${ok.map((l) => `+${l}`).join('\n')}\n`;
+  assert.equal(run({ files: [file('skills/okzest-images/SKILL.md', { status: 'added', patch })] }).rules[6], 'pass');
 });
 
 test('rule 6: a "Key: value" line in the body of a skill is not frontmatter', () => {
