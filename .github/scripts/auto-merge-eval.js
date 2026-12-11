@@ -18,12 +18,13 @@ const MAX_CHANGED_LINES = 400;
 
 const LABEL_AUTO_MERGE = 'auto-merge-ok';
 
-// Riker and Jake comment as KevinUK through the broker (the OKZest reviewer GitHub Apps are not installed here), so a sign-off line
-// counts from KevinUK or from the reviewer's own app login. The line is bound to the full head sha, and the comment must have been
-// created at or after the head commit, so an old comment cannot be edited or replayed to cover a new push.
+// A sign-off line counts only from the reviewer's own GitHub App login (OKZ-1968). Riker and Jake comment through the
+// `okzest-riker` and `okzest-jake` apps, installed on this repo, so a line from KevinUK (or anyone else) is not a sign-off.
+// The line is bound to the full head sha, and the comment must have been created at or after the head commit, so an old
+// comment cannot be edited or replayed to cover a new push.
 const SIGN_OFF_AUTHORS = {
-  Riker: ['KevinUK', 'okzest-riker[bot]'],
-  Jake: ['KevinUK', 'okzest-jake[bot]'],
+  Riker: ['okzest-riker[bot]'],
+  Jake: ['okzest-jake[bot]'],
 };
 
 // Sign-off markers are whole comment lines `<Name>: <full 40-char head sha>`.

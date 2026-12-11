@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('./auto-merge-eval.js');
 
+const RIKER = 'okzest-riker[bot]';
+const JAKE = 'okzest-jake[bot]';
 const SHA = 'a'.repeat(40);
 const OLD_SHA = 'b'.repeat(40);
 const COMMITTED = '2026-12-02T19:38:16Z';
@@ -10,8 +12,8 @@ const BEFORE = '2026-12-02T19:00:00Z';
 
 const file = (filename, extra = {}) => ({ filename, status: 'modified', additions: 5, deletions: 1, patch: '@@ -60,2 +60,6 @@\n context\n+added line\n', ...extra });
 const comment = (user, body, created_at = AFTER) => ({ user, body, created_at });
-const rikerOk = (sha = SHA, risk = 'low', user = 'KevinUK', at = AFTER) => comment(user, `Riker-approved: ${sha}\nMerge-risk: ${risk}`, at);
-const jakeOk = (sha = SHA, user = 'KevinUK', at = AFTER) => comment(user, `Copy-approved: ${sha}`, at);
+const rikerOk = (sha = SHA, risk = 'low', user = RIKER, at = AFTER) => comment(user, `Riker-approved: ${sha}\nMerge-risk: ${risk}`, at);
+const jakeOk = (sha = SHA, user = JAKE, at = AFTER) => comment(user, `Copy-approved: ${sha}`, at);
 const passing = [{ name: 'validate', source: 'github-actions', state: 'success' }];
 
 const manifest = (version, extra = {}) => JSON.stringify({ name: 'okzest', version, userConfig: { k: { sensitive: true } }, ...extra }, null, 2);
@@ -122,32 +124,41 @@ test('rule 3: no Riker comment waits, and names the line to post', () => {
 
 test('rule 3: the line is bound to the full head sha', () => {
   assert.equal(run({ comments: [rikerOk(OLD_SHA)] }).rules[3], 'wait');
-  assert.equal(run({ comments: [comment('KevinUK', `Riker-approved: ${SHA.slice(0, 7)}\nMerge-risk: low`)] }).rules[3], 'wait');
-  assert.equal(run({ comments: [comment('KevinUK', `Riker-approved: ${SHA}extra\nMerge-risk: low`)] }).rules[3], 'wait');
+  assert.equal(run({ comments: [comment(RIKER, `Riker-approved: ${SHA.slice(0, 7)}\nMerge-risk: low`)] }).rules[3], 'wait');
+  assert.equal(run({ comments: [comment(RIKER, `Riker-approved: ${SHA}extra\nMerge-risk: low`)] }).rules[3], 'wait');
 });
 
 test('rule 3: it must be a whole line, not quoted or inside prose', () => {
-  assert.equal(run({ comments: [comment('KevinUK', `> Riker-approved: ${SHA}\n> Merge-risk: low`)] }).rules[3], 'wait');
-  assert.equal(run({ comments: [comment('KevinUK', `I will write Riker-approved: ${SHA} when ready. Merge-risk: low`)] }).rules[3], 'wait');
+  assert.equal(run({ comments: [comment(RIKER, `> Riker-approved: ${SHA}\n> Merge-risk: low`)] }).rules[3], 'wait');
+  assert.equal(run({ comments: [comment(RIKER, `I will write Riker-approved: ${SHA} when ready. Merge-risk: low`)] }).rules[3], 'wait');
 });
 
-test('rule 3: only KevinUK or the reviewer app counts', () => {
+test('rule 3: a sign-off line from KevinUK is refused, the same line from the app passes (OKZ-1968)', () => {
+  const kevin = run({ comments: [rikerOk(SHA, 'low', 'KevinUK')] });
+  assert.equal(kevin.rules[3], 'wait');
+  assert.equal(kevin.eligible, false);
+  assert.equal(run({ comments: [rikerOk(SHA, 'low', 'okzest-riker[bot]')] }).rules[3], 'pass');
+  // A KevinUK line does not turn a human or high risk call into low, and does not mask the app's call.
+  assert.equal(run({ comments: [rikerOk(SHA, 'low', 'KevinUK'), rikerOk(SHA, 'human')] }).rules[3], 'fail');
+});
+
+test('rule 3: only the Riker app counts', () => {
   assert.equal(run({ comments: [rikerOk(SHA, 'low', 'someone-else')] }).rules[3], 'wait');
   assert.equal(run({ comments: [rikerOk(SHA, 'low', 'okzest-jake[bot]')] }).rules[3], 'wait');
   assert.equal(run({ comments: [rikerOk(SHA, 'low', 'okzest-riker[bot]')] }).rules[3], 'pass');
 });
 
 test('rule 3: a comment created before the head commit does not count', () => {
-  const r = run({ comments: [rikerOk(SHA, 'low', 'KevinUK', BEFORE)] });
+  const r = run({ comments: [rikerOk(SHA, 'low', RIKER, BEFORE)] });
   assert.equal(r.rules[3], 'wait');
   assert.match(r.wait.join(), /created before the head commit/);
-  assert.equal(run({ comments: [rikerOk(SHA, 'low', 'KevinUK', COMMITTED)] }).rules[3], 'pass');
+  assert.equal(run({ comments: [rikerOk(SHA, 'low', RIKER, COMMITTED)] }).rules[3], 'pass');
 });
 
 test('rule 3: Merge-risk must be low and in the same comment', () => {
   assert.equal(run({ comments: [rikerOk(SHA, 'human')] }).rules[3], 'fail');
   assert.match(run({ comments: [rikerOk(SHA, 'high')] }).fail.join(), /Merge-risk: high/);
-  const split = run({ comments: [comment('KevinUK', `Riker-approved: ${SHA}`), comment('KevinUK', 'Merge-risk: low')] });
+  const split = run({ comments: [comment(RIKER, `Riker-approved: ${SHA}`), comment(RIKER, 'Merge-risk: low')] });
   assert.equal(split.rules[3], 'wait');
   assert.match(split.wait.join(), /no `Merge-risk: low` line/);
 });
@@ -167,7 +178,13 @@ test('rule 4: README needs Jake on the current head', () => {
   assert.equal(run({ files, comments: [rikerOk(), jakeOk(OLD_SHA)] }).rules[4], 'wait');
   assert.equal(run({ files, comments: [rikerOk(), jakeOk(SHA, 'someone-else')] }).rules[4], 'wait');
   assert.equal(run({ files, comments: [rikerOk(), jakeOk(SHA, 'okzest-riker[bot]')] }).rules[4], 'wait');
-  assert.match(run({ files, comments: [rikerOk(), jakeOk(SHA, 'KevinUK', BEFORE)] }).wait.join(), /created before the head commit/);
+  assert.match(run({ files, comments: [rikerOk(), jakeOk(SHA, JAKE, BEFORE)] }).wait.join(), /created before the head commit/);
+});
+
+test('rule 4: a Copy-approved line from KevinUK is refused, the same line from the Jake app passes (OKZ-1968)', () => {
+  const files = [file('skills/okzest-images/SKILL.md'), file('README.md')];
+  assert.equal(run({ files, comments: [rikerOk(), jakeOk(SHA, 'KevinUK')] }).rules[4], 'wait');
+  assert.equal(run({ files, comments: [rikerOk(), jakeOk(SHA, 'okzest-jake[bot]')] }).rules[4], 'pass');
 });
 
 test('rule 4: a skill-only PR needs no Jake', () => assert.equal(run().rules[4], 'pass'));
