@@ -8,7 +8,7 @@ What to do: list designs first and reuse a header if there is one. Otherwise cre
 
 ```json
 [
-  {"layer_id":"first_name","type":"text","text":"Hi [first_name]!","default_text":"there","x":220,"y":70,"width":360,"font_size":40,"color":"#111111"},
+  {"layer_id":"first_name","type":"text","text":"Hi [first_name]!","default_text":"there","x":220,"y":70,"width":360,"height":100,"text_auto_fit":"fit","font_size":40,"color":"#111111"},
   {"layer_id":"photo","type":"image","image_url":"https://example.com/default-photo.jpg","x":20,"y":20,"width":160,"height":160}
 ]
 ```
@@ -21,8 +21,8 @@ What to do: ask for the quote, the author and the hex colours. Search `list_font
 
 ```json
 [
-  {"layer_id":"quote","type":"text","text":"[quote]","default_text":"Your quote here","x":60,"y":120,"width":960,"font_size":64,"color":"#ffffff"},
-  {"layer_id":"author","type":"text","text":"[author]","default_text":"Author","x":60,"y":900,"width":960,"font_size":36,"color":"#ffffff"}
+  {"layer_id":"quote","type":"text","text":"[quote]","default_text":"Your quote here","x":60,"y":120,"width":960,"height":720,"text_auto_fit":"fit","font_size":64,"color":"#ffffff"},
+  {"layer_id":"author","type":"text","text":"[author]","default_text":"Author","x":60,"y":900,"width":960,"height":90,"text_auto_fit":"fit","font_size":36,"color":"#ffffff"}
 ]
 ```
 
