@@ -53,7 +53,7 @@ Return a short table, and nothing longer than the user needs to act:
 
 - One row per recipient, with the edge cases at the end.
 - Write "none found" in the issue column when a row is clean. Do not invent problems.
-- Keep fixes concrete: "add a fallback of `there` to `first_name`", "set `text_auto_fit` to `fit` with a `height` that has room for the text, and widen the layer if one long word still runs over", "trim the value to 30 characters in the merge step".
+- Keep fixes concrete: "add a fallback of `there` to `first_name`", "widen the text layer or shorten the font size", "trim the value to 30 characters in the merge step".
 - After the table, give a one-line verdict: safe to send, or fix these first.
 - Remind the user that the preview URLs are for checking. The URL they put in the email is the saved design's image URL with the ESP's merge tags, not these preview URLs.
 

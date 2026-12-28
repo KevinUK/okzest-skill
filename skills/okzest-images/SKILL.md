@@ -46,14 +46,12 @@ The Free plan is badged. Images from a Free plan account carry a small "Made wit
    create_design(
      context: "Create a welcome banner template",
      name: "Welcome banner", width: 600, height: 300,
-     layersJson: [{"layer_id": "first_name", "type": "text", "text": "Hi [first_name]!", "default_text": "there", "x": 40, "y": 40, "width": 520, "height": 140, "text_auto_fit": "fit", "font_size": 48}],
+     layersJson: [{"layer_id": "first_name", "type": "text", "text": "Hi [first_name]!", "default_text": "there", "x": 40, "y": 40, "width": 340, "font_size": 48}],
      backgroundJson: {"color": "#ffffff"}
    )
    ```
-   On every text layer you create, set `"text_auto_fit": "fit"` with an explicit `width` and `height`, unless the user asks for `overflow` (the default) or `truncate`. `fit` shrinks the font until the text fits the height and never enlarges it, so make the height the space the text may fill, at least the default text at full `font_size` (about `font_size` x 1.2 per line), without overlapping other layers. This is for new templates: do not change designs the user already has unless they ask.
 5. Call `generate_image_url` with the design ID and a `urlParams` object for each recipient. It returns a URL and saves no files; the image is generated when the URL is opened.
 6. Open the URL and look at the result before telling the user it is done. Do not assume what it looks like.
-7. Before you call a new template done, render it once with a long value (60 to 80 characters, several words) and check the text stays in its box. A single word wider than the box can still run over, so do not promise that any text will fit.
 
 Every OKZest tool takes a `context` argument. Fill it in on every call with one sentence on why you are calling the tool, and leave out personal data, secrets and credentials. A call without it still works.
 
@@ -81,7 +79,7 @@ What to do: list designs first and reuse a header if there is one. Otherwise cre
 
 ```json
 [
-  {"layer_id":"first_name","type":"text","text":"Hi [first_name]!","default_text":"there","x":220,"y":70,"width":360,"height":100,"text_auto_fit":"fit","font_size":40,"color":"#111111"},
+  {"layer_id":"first_name","type":"text","text":"Hi [first_name]!","default_text":"there","x":220,"y":70,"width":360,"font_size":40,"color":"#111111"},
   {"layer_id":"photo","type":"image","image_url":"https://example.com/default-photo.jpg","x":20,"y":20,"width":160,"height":160}
 ]
 ```
@@ -94,8 +92,8 @@ What to do: ask for the quote, the author and the hex colours. Search `list_font
 
 ```json
 [
-  {"layer_id":"quote","type":"text","text":"[quote]","default_text":"Your quote here","x":60,"y":120,"width":960,"height":720,"text_auto_fit":"fit","font_size":64,"color":"#ffffff"},
-  {"layer_id":"author","type":"text","text":"[author]","default_text":"Author","x":60,"y":900,"width":960,"height":90,"text_auto_fit":"fit","font_size":36,"color":"#ffffff"}
+  {"layer_id":"quote","type":"text","text":"[quote]","default_text":"Your quote here","x":60,"y":120,"width":960,"font_size":64,"color":"#ffffff"},
+  {"layer_id":"author","type":"text","text":"[author]","default_text":"Author","x":60,"y":900,"width":960,"font_size":36,"color":"#ffffff"}
 ]
 ```
 
@@ -115,7 +113,6 @@ What to do: reuse the saved header from example 1. Call `generate_image_url` onc
 - A bracketed placeholder that does not match any layer's own `layer_id`.
 - Using the temporary `modify_design_layers` URL in a sent email.
 - A background photo that is not the first layer, so it covers the text.
-- `text_auto_fit` set to `fit` without a `height`. A new text layer is only 35px high, so the text shrinks to a tiny line.
 - A canvas size outside the allowed range. Width and height must each be between 1 and the maximum `create_design` states.
 - Asking the user to paste the API key into chat.
 - Saying an image is ready without opening its URL.
